@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Ceylin'in Macerası ❤️</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070b18;font-family:Arial,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%;image-rendering:auto}
+#hud{position:fixed;top:max(12px,env(safe-area-inset-top));left:14px;right:14px;z-index:3;color:#fff;display:flex;justify-content:space-between;font-weight:800;text-shadow:0 2px 5px #000;pointer-events:none}
+#controls{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));height:92px;z-index:5;pointer-events:none}
+.btn{position:absolute;width:78px;height:78px;border-radius:24px;border:2px solid #ffffff77;background:#10182fcc;color:white;font-size:32px;font-weight:900;pointer-events:auto;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#left{left:18px}#right{left:108px}#jump{right:20px}
+#start{position:fixed;inset:0;z-index:10;background:linear-gradient(#071126,#111a35);display:flex;align-items:center;justify-content:center;color:white;text-align:center;padding:25px}
+.card{max-width:560px}.card h1{font-size:clamp(34px,9vw,70px);margin:0 0 12px}.card p{font-size:18px;line-height:1.5;opacity:.9}.go{border:0;border-radius:18px;padding:16px 30px;font-size:20px;font-weight:800;background:#ffd34d;color:#171717;cursor:pointer}
+#ending{position:fixed;inset:0;z-index:20;background:#000;display:none;align-items:center;justify-content:center;text-align:center;color:#fff;padding:30px;opacity:0;transition:opacity 1.8s}
+#ending.show{display:flex;opacity:1}.endtext{font-family:Georgia,serif;font-size:clamp(23px,5.5vw,52px);line-height:1.55;max-width:900px;white-space:pre-line;text-shadow:0 0 25px #fff4}
+#skip{position:absolute;right:18px;top:18px;border:1px solid #ffffff44;background:#ffffff12;color:#fff;padding:9px 13px;border-radius:12px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><span>🌟 CEYLİN'İN MACERASI</span><span id="coins">⭐ 0</span></div>
+<div id="controls"><button class="btn" id="left">◀</button><button class="btn" id="right">▶</button><button class="btn" id="jump">▲</button></div>
+
+<div id="start">
+ <div class="card">
+  <h1>🌟 Ceylin'in Macerası</h1>
+  <p>Küçük bir macera, büyük bir sürpriz…<br>Oyunun sonuna kadar git. ❤️</p>
+  <button class="go" id="startBtn">OYUNA BAŞLA</button>
+  <p style="font-size:13px">Bilgisayar: A/D veya ←/→ • Zıplama: W/↑/Space<br>Telefon/tablet: ekrandaki tuşlar</p>
+ </div>
+</div>
+
+<div id="ending"><button id="skip">Atla</button><div class="endtext" id="endtext"></div></div>
+
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+let W=innerWidth,H=innerHeight,D=Math.min(devicePixelRatio||1,2);
+function resize(){W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,2);c.width=W*D;c.height=H*D;ctx.setTransform(D,0,0,D,0,0)}addEventListener('resize',resize);resize();
+
+const worldW=5600, groundY=650;
+const p={x:100,y:500,w:38,h:50,vx:0,vy:0,ground:false};
+const input={l:false,r:false,j:false};
+let cam=0,started=false,done=false,stars=0;
+const platforms=[
+[0,650,900,250],[1040,650,720,250],[1880,650,850,250],[2850,650,720,250],[3800,650,1800,250],
+[350,535,190,25],[670,455,190,25],[1120,525,190,25],[1440,440,190,25],[1990,520,190,25],
+[2300,445,190,25],[3000,515,190,25],[3310,430,200,25],[3930,520,190,25],[4320,440,200,25],[4700,510,200,25]
+];
+const hazards=[[920,620,80,30],[1770,620,90,30],[2740,620,100,30],[3570,620,100,30]];
+const pickups=[[470,495],[765,415],[1210,485],[1530,400],[2070,480],[2380,405],[3080,475],[3410,390],[4020,480],[4420,400],[4790,470]];
+const goal={x:5320,y:510,w:50,h:140};
+
+function overlap(a,b){return a.x<b[0]+b[2]&&a.x+a.w>b[0]&&a.y<b[1]+b[3]&&a.y+a.h>b[1]}
+function reset(){p.x=100;p.y=500;p.vx=0;p.vy=0;cam=0}
+function press(id,key){
+ const e=document.getElementById(id);
+ const down=x=>{x.preventDefault();input[key]=true};
+ const up=x=>{x.preventDefault();input[key]=false};
+ e.addEventListener('pointerdown',down);['pointerup','pointercancel','pointerleave'].forEach(v=>e.addEventListener(v,up));
+}
+press('left','l');press('right','r');press('jump','j');
+addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))input.l=true;if(['ArrowRight','d','D'].includes(e.key))input.r=true;if(['ArrowUp','w','W',' '].includes(e.key)){input.j=true;e.preventDefault()}});
+addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))input.l=false;if(['ArrowRight','d','D'].includes(e.key))input.r=false;if(['ArrowUp','w','W',' '].includes(e.key))input.j=false});
+
+function update(){
+ if(!started||done)return;
+ const oldY=p.y;
+ if(input.l)p.vx=-5.5;else if(input.r)p.vx=5.5;else p.vx*=.78;
+ if(input.j&&p.ground){p.vy=-13;p.ground=false}
+ p.vy+=.62;p.x+=p.vx;p.x=Math.max(0,Math.min(worldW-p.w,p.x));p.y+=p.vy;p.ground=false;
+ for(const q of platforms)if(p.x+p.w>q[0]&&p.x<q[0]+q[2]&&oldY+p.h<=q[1]&&p.y+p.h>=q[1]&&p.vy>=0){p.y=q[1]-p.h;p.vy=0;p.ground=true}
+ for(const q of hazards)if(overlap(p,q)){reset();return}
+ for(let i=pickups.length-1;i>=0;i--){const q=pickups[i],b={x:q[0]-10,y:q[1]-10,w:20,h:20};if(p.x<b.x+b.w&&p.x+p.w>b.x&&p.y<b.y+b.h&&p.y+p.h>b.y){pickups.splice(i,1);stars++}}
+ if(p.y>900){reset();return}
+ if(p.x+p.w>goal.x&&p.x<goal.x+goal.w&&p.y+p.h>goal.y&&p.y<goal.y+goal.h){done=true;startEnding()}
+ cam=Math.max(0,Math.min(worldW-W,p.x-W*.35));
+ document.getElementById('coins').textContent='⭐ '+stars;
+}
+function cloud(x,y,s=1){ctx.beginPath();ctx.arc(x,y,25*s,0,7);ctx.arc(x+28*s,y-15*s,32*s,0,7);ctx.arc(x+62*s,y,25*s,0,7);ctx.fill()}
+function draw(){
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#54a9ff');g.addColorStop(1,'#d8f5ff');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#fff';for(let i=0;i<8;i++){let x=((i*780-cam*.12)%(W+180))-90;cloud(x,80+(i%3)*65,.8)}
+ ctx.save();ctx.translate(-cam,0);
+ // hills
+ ctx.fillStyle='#7acb83';ctx.beginPath();ctx.moveTo(cam,650);for(let x=cam-100;x<cam+W+300;x+=180)ctx.quadraticCurveTo(x+90,500,x+180,650);ctx.lineTo(cam+W+300,H);ctx.lineTo(cam,H);ctx.fill();
+ // platforms
+ for(const q of platforms){ctx.fillStyle='#744727';ctx.fillRect(...q);ctx.fillStyle='#4fc34d';ctx.fillRect(q[0],q[1],q[2],12);ctx.fillStyle='#3aa13d';for(let x=q[0]+10;x<q[0]+q[2];x+=28)ctx.fillRect(x,q[1]+12,4,8)}
+ // hazards
+ for(const q of hazards){ctx.fillStyle='#e94461';for(let x=q[0];x<q[0]+q[2];x+=20){ctx.beginPath();ctx.moveTo(x,q[1]+q[3]);ctx.lineTo(x+10,q[1]);ctx.lineTo(x+20,q[1]+q[3]);ctx.fill()}}
+ // stars
+ ctx.fillStyle='#ffd83d';for(const q of pickups){ctx.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,r=i%2?5:10;let x=q[0]+Math.cos(a)*r,y=q[1]+Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath();ctx.fill()}
+ // goal
+ ctx.fillStyle='#eee';ctx.fillRect(goal.x+8,goal.y,6,goal.h);ctx.fillStyle='#ff5d75';ctx.beginPath();ctx.moveTo(goal.x+14,goal.y+8);ctx.lineTo(goal.x+55,goal.y+27);ctx.lineTo(goal.x+14,goal.y+46);ctx.fill();
+ // player
+ ctx.fillStyle='#e84d62';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#ffd4b2';ctx.fillRect(p.x+7,p.y+8,24,25);ctx.fillStyle='#39253e';ctx.fillRect(p.x+5,p.y+2,28,9);ctx.fillRect(p.x+5,p.y+45,11,5);ctx.fillRect(p.x+23,p.y+45,11,5);ctx.fillRect(p.x+25,p.y+17,4,4);
+ ctx.restore();
+}
+function loop(){update();draw();requestAnimationFrame(loop)}loop();
+
+const ending=[
+ ['Oyunu oynadığınız için teşekkürler.',0],
+ ['Ve şimdi…\\nbu oyunun asıl sürprizi başlıyor.',4200],
+ ['Sevgili Ceylin,',8200],
+ ['Gülüşün bir yıldız gibi,\\ngecenin en güzel ışığı…\\nİyi ki varsın, iyi ki doğdun.',11200],
+ ['🎂 DOĞUM GÜNÜN KUTLU OLSUN CEYLİN! 🎂',16000],
+ ['Seni seviyorum. ❤️',21000]
+];
+let endingTimers=[];
+function startEnding(){
+ document.getElementById('controls').classList.add('hidden');document.getElementById('hud').classList.add('hidden');
+ const e=document.getElementById('ending'),t=document.getElementById('endtext');e.classList.add('show');
+ ending.forEach((line,i)=>endingTimers.push(setTimeout(()=>{e.style.opacity='0';setTimeout(()=>{t.textContent=line[0];e.style.opacity='1'},650)},line[1])));
+}
+function skipEnding(){endingTimers.forEach(clearTimeout);document.getElementById('endtext').textContent='Seni seviyorum. ❤️';document.getElementById('ending').style.opacity='1'}
+document.getElementById('skip').onclick=skipEnding;
+document.getElementById('startBtn').onclick=()=>{started=true;document.getElementById('start').classList.add('hidden')};
+</script>
+</body>
+</html>
